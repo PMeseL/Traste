@@ -350,24 +350,32 @@ function buildCifrado(parsed, { barsPerLine = 2, getChord }) {
   }
   if (last) last.end = t;
   const total = t;
-  const easy = [], hard = [];
-  for (const s of segs) {
-    const ch = getChord(s.chord); if (!ch) continue;
-    const mk = (at, dir, first) => ({ t: at, dur: 0.5, chord: s.chord, dir, notes: DSP.chordNotes(ch, dir), first });
-    // fácil: al entrar el acorde y en cada compás que dure
-    for (let at = s.t; at < s.end - 1e-6; at = Math.floor(at / 4 + 1) * 4) easy.push(mk(at, 'D', at === s.t));
-    // difícil: el patrón dentro de cada compás, y siempre un golpe al entrar el acorde
-    const hits = new Set([s.t]);
-    for (let bar = Math.floor(s.t / 4) * 4; bar < s.end; bar += 4) for (const [off] of DSP.STRUM_PATTERNS[4]) { const at = bar + off; if (at >= s.t && at < s.end - 1e-6) hits.add(at); }
-    const pat = new Map(DSP.STRUM_PATTERNS[4].map(([o, d]) => [o, d]));
-    [...hits].sort((a, b) => a - b).forEach((at) => hard.push(mk(at, pat.get(((at % 4) + 4) % 4) || 'D', at === s.t)));
-  }
-  const fin = (arr) => { const ev = [...arr, ...tabEv].sort((a, b) => a.t - b.t); ev.forEach((e, i) => { e.dur = Math.min(e.chord ? 1 : 2, Math.max(0.25, (ev[i + 1]?.t ?? total) - e.t)); }); return ev; };
   const chordList = [...new Set(segs.map((s) => s.chord))];
   const track = segs.map((s) => ({ chord: s.chord, t: s.t, dur: s.end - s.t }));
   // solo tablatura: un único nivel, nota a nota
-  const levels = segs.length ? { easy: fin(easy), arp: fin(DSP.arpeggiate(track, getChord, 4, 0)), hard: fin(hard) } : { easy: fin([]) };
+  const levels = segs.length ? chordLevels(track, total, getChord, { extra: tabEv }) : chordLevels([], total, getChord, { extra: tabEv, only: 'easy' });
   return { built: { total, pickup: 0, chordTrack: track, levels, lyrics, sections }, chordList, nTab: tabEv.length };
 }
 
-if (typeof module !== 'undefined') module.exports = { parseChordName, makeChord, parseCifrado, buildCifrado, isTabLine, parseTabBlock, splitTabRun };
+/* Niveles a partir de los acordes (de un cifrado pegado o de una grabación).
+   Fácil: un rasgueo al entrar el acorde y en cada compás que dure. Arpegio: el acorde nota a nota.
+   Difícil: el patrón ↓ ↓↑ ↑↓↑ en cada compás, y siempre un golpe al entrar el acorde.
+   Los compases empiezan en pickup + k·bpb. extra: notas de tablatura que se tocan en todos los niveles. */
+function chordLevels(track, total, getChord, { bpb = 4, pickup = 0, extra = [], only = null } = {}) {
+  const easy = [], hard = [];
+  const barOf = (t) => pickup + Math.floor((t - pickup) / bpb + 1e-6) * bpb;
+  const pattern = DSP.STRUM_PATTERNS[bpb] || DSP.STRUM_PATTERNS[4], pat = new Map(pattern.map(([o, d]) => [o, d]));
+  for (const s of track) {
+    const ch = getChord(s.chord); if (!ch) continue;
+    const end = s.t + s.dur, mk = (at, dir, first) => ({ t: at, dur: 0.5, chord: s.chord, dir, notes: DSP.chordNotes(ch, dir), first });
+    for (let at = s.t; at < end - 1e-6; at = barOf(at) + bpb) easy.push(mk(at, 'D', at === s.t));
+    const hits = new Set([s.t]);
+    for (let bar = barOf(s.t); bar < end; bar += bpb) for (const [off] of pattern) { const at = bar + off; if (at >= s.t && at < end - 1e-6) hits.add(at); }
+    [...hits].sort((a, b) => a - b).forEach((at) => hard.push(mk(at, pat.get((((at - pickup) % bpb) + bpb) % bpb) || 'D', at === s.t)));
+  }
+  const fin = (arr) => { const ev = [...arr, ...extra].sort((a, b) => a.t - b.t); ev.forEach((e, i) => { e.dur = Math.min(e.chord ? 1 : 2, Math.max(0.25, (ev[i + 1]?.t ?? total) - e.t)); }); return ev; };
+  if (only === 'easy') return { easy: fin([]) };
+  return { easy: fin(easy), arp: fin(DSP.arpeggiate(track, getChord, bpb, pickup)), hard: fin(hard) };
+}
+
+if (typeof module !== 'undefined') module.exports = { parseChordName, makeChord, parseCifrado, buildCifrado, chordLevels, isTabLine, parseTabBlock, splitTabRun };

@@ -833,6 +833,20 @@ select { height: 36px; padding: 0 10px; max-width: 220px; }
 .imp-drop b { font-weight: 650; font-size: 16px; }
 .imp-drop p { color: var(--muted); font-size: 14px; max-width: 46ch; }
 .imp-empty ol { list-style: decimal; padding-left: 22px; gap: 8px; }
+/* desde una grabación */
+.imp-src { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 4px; }
+.imp-rec { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 32px 22px; border-radius: 22px; background: var(--surface); text-align: center; }
+.imp-rec b { font-weight: 650; font-size: 16px; }
+.imp-rec p { color: var(--muted); font-size: 14px; max-width: 46ch; }
+.rec-dot { width: 14px; height: 14px; border-radius: 50%; background: var(--bad); animation: blink 1.2s ease-in-out infinite; }
+@keyframes blink { 50% { opacity: .25; } }
+.imp-prog { width: 100%; max-width: 320px; height: 8px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+.imp-prog i { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--accent); transition: width .25s var(--ease); }
+.imp-empty .imp-warn { text-align: left; margin-top: 6px; }
+.imp-bars { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.imp-bars > span { padding: 7px 6px; border-radius: 10px; background: var(--surface-2); font-weight: 700; font-size: 13.5px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.imp-bars > span.same { color: var(--faint); font-weight: 500; }
+@media (prefers-reduced-motion: reduce) { .rec-dot { animation: none; } }
 .imp-empty ol li::marker { color: var(--accent); font-weight: 700; }
 .imp-empty ol li { padding-left: 2px; }
-@media (max-width: 560px) { .imp-mode { align-self: stretch; display: grid; grid-template-columns: 1fr 1fr; } .imp-mode button { justify-content: center; font-size: 13px; padding-inline: 8px; } .imp-mode .ri { display: none; } }
+@media (max-width: 560px) { .imp-mode { align-self: stretch; display: grid; grid-template-columns: repeat(3, 1fr); } .imp-mode button { white-space: normal; height: auto; min-height: 32px; line-height: 1.15; text-align: center; } .imp-mode button { justify-content: center; font-size: 13px; padding-inline: 8px; } .imp-mode .ri { display: none; } }

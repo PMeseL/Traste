@@ -224,5 +224,44 @@ console.log(`Cifrado: ${pc.parts.length} partes · ${bc.chordList.join(' ')} · 
   console.log('Archivos de tablatura: repeticiones y casillas');
 }
 
-console.log(fails ? `\n${fails} fallos` : '\nTodo OK');
-process.exit(fails ? 1 : 0);
+// ---------- Desde una grabación: tempo, compás y acordes de una canción sintetizada ----------
+(async () => {
+  const T = require('../src/transcribe.js'), C2 = require('../src/cifrado.js');
+  const R = 22050, bpm = 100, spb = 60 / bpm, prog = ['C', 'G', 'Am', 'F'], bars = 12, lead = 1.3;
+  const x = new Float32Array(Math.floor((lead + bars * 4 * spb + 1.5) * R));
+  for (let i = 0; i < x.length; i++) x[i] = (Math.random() * 2 - 1) * 0.002;
+  const add = (midi, t, g, len = 1.2) => { const k = D.ksRender(D.midiToFreq(midi), R, len); const o = Math.floor(t * R); for (let i = 0; i < k.length && o + i < x.length; i++) x[o + i] += k[i] * g; };
+  const shape = { C: CHORDS.C, G: CHORDS.G, Am: CHORDS.Am, F: CHORDS.F_easy }, root = { C: 36, G: 43, Am: 45, F: 41 };
+  for (let b = 0; b < bars; b++) {
+    const id = prog[b % 4];
+    for (let q = 0; q < 4; q++) {
+      const t = lead + (b * 4 + q) * spb;
+      D.chordNotes(shape[id]).sort((p, z) => z.string - p.string).forEach((n, i) => add(n.midi, t + i * 0.01, q === 0 ? 0.32 : 0.22));
+      if (q === 0 || q === 2) add(root[id], t, 0.5, 1.5); // bajo en el 1 y el 3
+    }
+  }
+  const r = await T.analyzeAudio(x, R);
+  check(Math.abs(r.bpmExact / bpm - 1) < 0.04, `tempo detectado ${r.bpmExact.toFixed(1)} (es ${bpm})`);
+  const want = (j) => { const k = Math.floor((r.beats[j] - lead + 0.05) / spb); return k >= 0 && k < bars * 4 ? prog[Math.floor(k / 4) % 4] : null; };
+  let ok = 0, n = 0; r.beatChords.forEach((id, j) => { const w = want(j); if (w) { n++; ok += id === w; } });
+  check(ok / n > 0.9, `acordes acertados ${ok}/${n}`);
+  const firstBar = r.chords[0];
+  check(r.pickup === 0 && firstBar.chord === 'C' && firstBar.t === 0 && r.chords.every((c) => c.t % 2 === 0), 'el primer tiempo y los cambios caen al empezar el compás');
+  check(r.key.name === 'C' || r.key.name === 'Am', `tonalidad ${r.key.name}`);
+  check(Math.abs(r.tuning) <= 10, `afinación ${r.tuning} cents`);
+  // tono fácil: Mi bemol → Sol (sin cejilla); cejilla para sonar como la grabación
+  const eb = [['D#', 0, 8], ['G#', 8, 4], ['A#', 12, 4], ['Cm', 16, 8]], k = T.easiestShift(eb);
+  check(eb.every(([id]) => ['C', 'D', 'E', 'G', 'A', 'Am', 'Dm', 'Em'].includes(T.moveChord(id, k))), `tono fácil: ${eb.map(([id]) => T.moveChord(id, k)).join(' ')}`);
+  check(T.audioTrack({ chords: eb, key: { tonic: 3, minor: false } }).map((c) => c.chord).join(' ') === 'Eb Ab Bb Cm', 'en Mi bemol se escribe con bemoles');
+  check(T.capoFor(-1) === 1 && T.capoFor(-3) === 3 && T.capoFor(4) === 0 && T.capoFor(0) === 0, 'cejilla (capo) para el tono original');
+  const e0 = { chords: [['C', 0, 4], ['G', 4, 2], ['F', 6, 2]], total: 8, pickup: 0, bpm: 160, bpb: 4 };
+  const half = T.scaleTempo(e0, 0.5), back = T.scaleTempo(half, 2);
+  check(half.bpm === 80 && half.total === 4 && JSON.stringify(half.chords) === '[["C",0,2],["G",2,1],["F",3,1]]' && JSON.stringify(back.chords) === JSON.stringify(e0.chords), 'contar a la mitad y al doble');
+  // niveles con anacrusa y compás de 3: el rasgueo fácil cae al empezar cada compás
+  const lv = C2.chordLevels([{ chord: 'G', t: 0, dur: 4 }, { chord: 'C', t: 4, dur: 3 }], 7, (id) => CHORDS[id], { bpb: 3, pickup: 1 });
+  check(lv.easy.map((e) => e.t).join() === '0,1,4' && lv.hard.length > lv.easy.length && lv.arp.length === 7, `niveles desde los acordes (${lv.easy.map((e) => e.t).join()})`);
+  console.log(`Desde una grabación: ${r.bpm} ppm · ${r.chords.map((c) => c.chord).join(' ')} · tono ${r.key.name}`);
+
+  console.log(fails ? `\n${fails} fallos` : '\nTodo OK');
+  process.exit(fails ? 1 : 0);
+})();

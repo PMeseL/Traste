@@ -25,9 +25,11 @@ const scripts = `<script>
 ${src('icons.js')}
 ${src('dsp.js')}
 ${src('listen.js')}
+${src('transcribe.js')}
 ${src('data.js')}
 ${src('cifrado.js')}
 ${src('tabfile.js')}
+${src('fromaudio.js')}
 ${src('app.js')}
 ${src('mysongs.js')}
 ${src('classes.js')}

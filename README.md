@@ -18,7 +18,8 @@ En ambos casos, permite el micrófono cuando el navegador lo pida. La primera ve
   - **Clases**: 20 clases de dos o tres minutos con ejemplos que se pueden escuchar y una pregunta al final. Qué es un acorde, mayor y menor, séptimas, familias de acordes, cambiar sin parar, cejilla, rasgueo, púa, tocar con los dedos, notas del mástil, escala mayor, pentatónica, ligados, tocar limpio y cómo practicar.
   - **Oído**: mayor o menor, qué acorde suena, qué cuerda es y cuál es más aguda. Sin micrófono.
 - **Canciones**: 26 canciones de dominio público con buscador y categorías. Fácil (melodía), Arpegio (los acordes nota a nota) y Difícil (acordes con rasgueo), a cuatro velocidades. Avisos Perfecto, Bien, Pronto, Tarde y Fallo, puntos con multiplicador de racha y estrellas por precisión. Se puede **repetir un tramo** de 1, 2, 4 u 8 compases: cada vuelta da su porcentaje y, si pasa del 90 %, la velocidad sube sola. Al terminar propone repetir los dos compases donde más se falla.
-- **Añadir canción**: pegas el cifrado tal cual lo copias de La Cuerda, Ultimate Guitar o Cifra Club, o abres un archivo de **Guitar Pro o MusicXML**, que trae el tempo y la duración exacta de cada nota. Se guarda solo en el navegador, para uso personal.
+- **Añadir canción**: pegas el cifrado tal cual lo copias de La Cuerda, Ultimate Guitar o Cifra Club, abres un archivo de **Guitar Pro o MusicXML**, que trae el tempo y la duración exacta de cada nota, o **sacas los acordes de una grabación** (ver abajo). Se guarda solo en el navegador, para uso personal.
+- **Desde una grabación**: abres un archivo de audio o vídeo, escuchas otra pestaña del navegador (Chrome y Edge de escritorio, por ejemplo con un vídeo de YouTube) o grabas con el micrófono. Traste saca el tempo, el compás y los acordes de cada compás, y con ellos los niveles Fácil, Arpegio y Difícil. Si la canción tiene acordes con cejilla, propone un **tono sin cejilla** y dice en qué traste poner la cejilla (capo) para sonar como la grabación. Es un borrador: se puede contar el pulso a la mitad o al doble y cambiar la velocidad.
 - **Ajustes**: micrófono y su calibración, **probar la escucha** (qué nota ha oído, si ha sonado limpia y cuánto ha aguantado), notación Do Re Mi / C D E, diagramas verticales u horizontales, diestro o zurdo, tema y borrar el progreso.
 - La portada publicada se puede instalar en el móvil y funciona sin conexión. La pantalla no se apaga mientras el micrófono escucha.
 
@@ -37,6 +38,27 @@ El micrófono llega en bloques numerados (AudioWorklet, con ScriptProcessor de r
 | Pisada | Caída de los armónicos de la nota entre 30 y 190 ms tras el ataque. Más de 17 dB es una nota que se apaga | menos del 1 % de notas limpias marcadas |
 | Calibración | Ruido de fondo, tres tonos de prueba y doce clics para tocar encima, que miden el retardo real del micrófono. Se guarda por micrófono | — |
 
+### Acordes y tempo de una grabación
+
+Todo se calcula en el dispositivo (`src/transcribe.js`), unos segundos por minuto de canción.
+
+| Qué | Técnica |
+| --- | --- |
+| Afinación | Desvío medio de los picos del espectro respecto a La 440, para que una grabación algo alta o baja no confunda las notas |
+| Tempo | Flujo espectral; autocorrelación sumada en 1 a 8 veces el pulso (hasta dos compases), con preferencia por 70-160 ppm |
+| Pulsos | Programación dinámica (Ellis 2007): sigue al músico aunque acelere un poco |
+| Acordes | Croma por pulso (mediana de las ventanas; acompañamiento entre Do 3 y Do 5, y los graves aparte), plantillas mayor y menor con el bajo, tonalidad estimada y Viterbi. Solo se cambia de acorde al empezar el compás o a mitad, y el primer tiempo es el que mejor explica dónde cambian |
+
+Medido con las 36 grabaciones de acompañamiento de GuitarSet (micrófono, 18 minutos; pop, rock, funk, bossa y jazz). La primera columna es la guitarra sola. La segunda añade encima la guitarra solista de la misma pieza, para imitar una canción con voz o solo:
+
+| | Guitarra sola | Con solista encima |
+| --- | --- | --- |
+| Tempo exacto (±4 %) | 75 % | 78 % |
+| Tempo exacto o al doble/mitad | 97 % | 100 % |
+| Acordes (mayor/menor, por tiempo) | 83 % | 69 % |
+
+Los fallos de acordes se concentran en el jazz y la bossa (séptimas, novenas, acordes alterados). Para medirlo: `node tools/eval-transcribe.js <carpeta>`, con un `meta.json` de anotaciones y un `.wav` por pista.
+
 No se juzga la dirección del rasgueo (↓/↑): con solo audio no es fiable. El trasteo se mide (parte de agudos que queda tras el ataque) y se enseña en «Probar la escucha», pero todavía no se juzga: hacen falta grabaciones reales de trasteo para poner el umbral.
 
 ## Canciones: de dónde salen
@@ -51,6 +73,8 @@ src/listen.js   oído: flujo de audio, ataques, nota pulsada, ligados y pisada (
 src/data.js     acordes, canciones de dominio público y categorías
 src/cifrado.js  lector de cifrados pegados (funciones puras, con pruebas)
 src/tabfile.js  archivos de Guitar Pro y MusicXML (alphaTab, MPL-2.0, se descarga al abrir uno)
+src/transcribe.js  tempo, pulsos, tonalidad y acordes de una grabación (funciones puras, con pruebas)
+src/fromaudio.js   audio de un archivo, de otra pestaña o del micrófono para analizarlo
 src/mysongs.js  pantalla «Añadir canción» y canciones guardadas en el navegador
 src/app.js      interfaz: afinador, micrófono, diagramas, canciones, ajustes
 src/classes.js  clases de teoría y técnica, y juegos de oído
@@ -59,6 +83,7 @@ manifest.webmanifest, sw.js, icon-*.png   instalable y sin conexión (solo la po
 src/body.html   estructura · src/styles.css  estilos
 build.js        genera dist/traste.html e index.html (Tailwind 3.4.17 compilado e incrustado)
 test/           pruebas en Node con cuerdas sintetizadas
+tools/eval-transcribe.js  mide transcribe.js con grabaciones anotadas (GuitarSet)
 ```
 
 ```bash
