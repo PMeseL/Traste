@@ -847,6 +847,20 @@ select { height: 36px; padding: 0 10px; max-width: 220px; }
 .imp-drop b { font-weight: 650; font-size: 16px; }
 .imp-drop p { color: var(--muted); font-size: 14px; max-width: 46ch; }
 .imp-empty ol { list-style: decimal; padding-left: 22px; gap: 8px; }
+/* buscar en La Cuerda */
+.lc-search { display: flex; gap: 8px; }
+.lc-search input { flex: 1; min-width: 0; height: 44px; padding: 0 14px; border: 0; border-radius: 14px; background: var(--surface-2); color: var(--text); font: 500 15px var(--font); }
+.lc-search input:focus { outline: 2px solid var(--accent); outline-offset: 0; }
+.lc-search .btn { flex: none; }
+.lc-hint { font-size: 13px; color: var(--faint); }
+.lc-list { display: flex; flex-direction: column; gap: 6px; max-height: 46vh; overflow: auto; }
+.lc-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 16px; background: var(--surface); }
+.lc-name { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.lc-name b { font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lc-name span { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lc-vers { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; flex: none; max-width: 55%; }
+.lc-v { height: 30px; padding: 0 10px; border: 0; border-radius: 999px; background: var(--surface-2); color: var(--text); font: 600 12.5px var(--font); cursor: pointer; }
+.lc-v:hover { background: var(--accent-soft); }
 /* desde una grabación */
 .imp-src { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 4px; }
 .imp-rec { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 32px 22px; border-radius: 22px; background: var(--surface); text-align: center; }
@@ -2723,6 +2737,106 @@ const AudioSource = {
   },
 };
 
+/* ============================================================
+   Buscador de La Cuerda (acordes.lacuerda.net). La web no tiene API: se lee la misma página de
+   resultados que vería una persona y la de la canción elegida, una cada vez, solo cuando se pide.
+   Su robots.txt no pone límites. En el navegador no funciona porque La Cuerda no permite que otras
+   webs la lean (CORS); en la app de Android se pide desde el propio teléfono.
+   Funciones puras de lectura (se prueban en Node) y una capa de red aparte.
+   ============================================================ */
+const LC_BASE = 'https://acordes.lacuerda.net';
+// tipo de cada versión según la letra que usa La Cuerda
+const LC_TYPES = { R: 'Acordes', T: 'Tablatura', B: 'Bajo', D: 'Batería', H: 'Armónica', K: 'Teclado' };
+
+// letras con nombre que aparecen en español: á é í ó ú ñ ü ç ¿ ¡ º ª
+const LC_NAMED = { aacute: 'á', eacute: 'é', iacute: 'í', oacute: 'ó', uacute: 'ú', ntilde: 'ñ', uuml: 'ü', ccedil: 'ç', agrave: 'à', egrave: 'è', ograve: 'ò', iquest: '¿', iexcl: '¡', ordm: 'º', ordf: 'ª', deg: '°' };
+const lcUnescape = (s) => String(s)
+  .replace(/&([a-z]+);/gi, (m, n) => { const c = LC_NAMED[n.toLowerCase()]; return c ? (n[0] === n[0].toUpperCase() ? c.toUpperCase() : c) : m; })
+  .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(+n)).replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCharCode(parseInt(n, 16)))
+  .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;|&#039;/g, "'").replace(/&middot;?/g, '·').replace(/&amp;/g, '&');
+const lcText = (s) => lcUnescape(String(s).replace(/<[^>]*>/g, '')).replace(/\s+/g, ' ').trim();
+const lcArray = (html, name) => { const m = new RegExp(`var ${name}\\s*=\\s*\\[([^\\]]*)\\]`).exec(html); return m ? [...m[1].matchAll(/'([^']*)'/g)].map((x) => x[1]) : []; };
+
+const lcSearchURL = (q, page = 0) => `${LC_BASE}/busca.php?canc=0&exp=${encodeURIComponent(q.trim())}${page ? `&ini=${page}` : ''}`;
+// dirección de una versión: la 1 no lleva número
+const lcSongURL = (artist, song, v = 1) => `${LC_BASE}/${artist}/${song}${+v === 1 ? '' : `-${v}`}.shtml`;
+
+/* Página de resultados → [{ artist, title, artistSlug, songSlug, versions: [{ v, type, label }] }]
+   Cada fila trae el artista y una canción; los nombres de carpeta van aparte en hds y fns,
+   y cada canción lleva lcd = 'RTT-123': el tipo y el número de cada versión. */
+// nombre → carpeta, como las escribe La Cuerda: "Mi vida sin tí" → mi_vida_sin_ti, "Compañía" → companiia
+const lcSlug = (t) => String(t).toLowerCase().replace(/ñ/g, 'ni').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+// La página dice en lOpen cómo se pasa de la fila n a su posición en hds y fns: n o NMAX-n
+function lcIndexer(html) {
+  const f = /function lOpen\(n,\s*v\)\s*\{[^}]*?hds\[([^\]]+)\][^}]*?fns\[([^\]]+)\]/.exec(html), max = +(/NMAX\s*=\s*(\d+)/.exec(html)?.[1] ?? 0);
+  const ev = (x) => { x = x.replace(/\s/g, ''); return x === 'n' ? (n) => n : x === 'NMAX-n' ? (n) => max - n : null; };
+  return { h: f ? ev(f[1]) : (n) => n, f: f ? ev(f[2]) : (n) => n };
+}
+function lcParseSearch(html) {
+  const hds = lcArray(html, 'hds'), fns = lcArray(html, 'fns'), out = [], ix = lcIndexer(html);
+  const total = +(/<span>(\d+)<\/span>\s*resultados/i.exec(html)?.[1] || 0);
+  const rows = String(html).split(/<tr>/i).slice(1);
+  for (const row of rows) {
+    const artist = lcText(/<a [^>]*>([\s\S]*?)<\/a>/i.exec(row)?.[1] || '');
+    for (const m of row.matchAll(/<li id='r(\d+)' lcd='([A-Z]*)-(\d*)'>([\s\S]*?)<\/li>/gi)) {
+      const n = +m[1], types = m[2], nums = m[3], title = lcText(m[4]);
+      // si la fórmula no se entiende o no cuadra con el título, se busca la carpeta por el nombre
+      let h = ix.h ? hds[ix.h(n)] : null, f = ix.f ? fns[ix.f(n)] : null;
+      if (!f || (lcSlug(title) && !f.startsWith(lcSlug(title).slice(0, 4)) && fns.includes(lcSlug(title)))) { const k = fns.indexOf(lcSlug(title)); if (k >= 0) { f = fns[k]; h = h || hds[k]; } }
+      if (!h || !f) continue;
+      const versions = [...nums].map((c, k) => { const type = types[+c - 1] || types[k]; return { v: +c, type, label: LC_TYPES[type] || 'Otra' }; });
+      out.push({ artist, title, artistSlug: h, songSlug: f, versions });
+    }
+  }
+  return { total: total || out.length, results: out };
+}
+
+/* Página de una canción → { title, artist, type, text }. El cifrado va en <div id=t_body><PRE>,
+   con los acordes entre <A> y las tablaturas entre <em>. */
+function lcParseSong(html) {
+  const s = String(html);
+  const head = /<title>([\s\S]*?)<\/title>/i.exec(s)?.[1] || '';
+  const type = /:\s*([^:<]+)$/.exec(lcText(head))?.[1].trim() || '';
+  const title = lcText(/<h1>\s*<a[^>]*>([\s\S]*?)<\/a>/i.exec(s)?.[1] || '') || lcText(head.split(',')[0]);
+  const artist = lcText(/<h2>\s*<a[^>]*>([\s\S]*?)<\/a>/i.exec(s)?.[1] || '') || lcText((head.split(',')[1] || '').split(':')[0]);
+  const body = /id=['"]?t_body['"]?[^>]*>\s*<pre[^>]*>([\s\S]*?)<\/pre>/i.exec(s)?.[1];
+  if (body == null) return null;
+  const text = lcUnescape(body.replace(/<div>\s*<\/div>/gi, '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]*>/g, ''))
+    .replace(/\r/g, '').replace(/[ \t]+$/gm, '').replace(/\n{4,}/g, '\n\n\n').trim();
+  return { title, artist, type, text: lcSpacing(text) };
+}
+
+// Hay cifrados escritos a doble espacio (una línea en blanco tras cada línea): así no se ve qué acordes
+// van sobre qué letra. Si pasa en la mayoría de las líneas, se quita una de cada dos líneas en blanco.
+function lcSpacing(text) {
+  const lines = text.split('\n'), full = lines.filter((l) => l.trim()).length;
+  let doubled = 0; for (let i = 0; i + 1 < lines.length; i++) if (lines[i].trim() && !lines[i + 1].trim()) doubled++;
+  if (full < 6 || doubled / full < 0.7) return text;
+  return text.replace(/\n\n/g, '\n');
+}
+
+// red: en la app de Android, por el propio teléfono (sin CORS); en el navegador, fetch normal
+const Net = {
+  native() { return !!window.Capacitor?.isNativePlatform?.(); },
+  async text(url) {
+    const http = window.Capacitor?.Plugins?.CapacitorHttp;
+    if (this.native() && http) {
+      const r = await http.get({ url, responseType: 'text', headers: { Accept: 'text/html' } });
+      if (r.status >= 400) throw new Error(`HTTP ${r.status}`);
+      return typeof r.data === 'string' ? r.data : String(r.data ?? '');
+    }
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return r.text();
+  },
+};
+const LaCuerda = {
+  async search(q, page = 0) { return lcParseSearch(await Net.text(lcSearchURL(q, page))); },
+  async song(r, v) { const s = lcParseSong(await Net.text(lcSongURL(r.artistSlug, r.songSlug, v))); if (!s) throw new Error('sin cifrado'); return s; },
+};
+
+if (typeof module !== 'undefined') module.exports = { lcParseSearch, lcParseSong, lcSpacing, lcSlug, lcSearchURL, lcSongURL, LC_TYPES };
+
 'use strict';
 /* ============================================================
    Traste — aplicación (afinador, aprender, canciones, ajustes)
@@ -4319,7 +4433,7 @@ const MySongs = {
           : file ? `<div class="imp-drop">${icon('file-music-line')}<b>Elige un archivo de Guitar Pro o MusicXML</b>
             <p>Sirven los que acaban en .gp, .gp3, .gp4, .gp5, .gpx, .musicxml o .xml. Traen cada nota con su duración y la velocidad de la canción, así que no hay que ajustar nada.</p>
             <button type="button" class="btn btn-primary" data-imp="file">${icon('upload-2-line')}Elegir archivo</button></div>`
-          : `<textarea id="impText" spellcheck="false" placeholder="Pega aquí la canción con sus acordes.&#10;&#10;     Am            G&#10;Primera línea de la letra&#10;     F             E&#10;Segunda línea de la letra">${esc(d.text)}</textarea>`}
+          : `${this.editing ? '' : this.lcHTML()}<textarea id="impText" spellcheck="false" placeholder="Pega aquí la canción con sus acordes.&#10;&#10;     Am            G&#10;Primera línea de la letra&#10;     F             E&#10;Segunda línea de la letra">${esc(d.text)}</textarea>`}
           <input type="file" id="impFile" accept=".gp,.gp3,.gp4,.gp5,.gpx,.xml,.musicxml,.mxl" hidden>
           <input type="file" id="impAudio" accept="audio/*,video/*,.mp3,.m4a,.aac,.wav,.ogg,.opus,.flac,.mp4,.webm,.mkv" hidden>
           ${audio || (file && !tab) ? '' : `<div class="imp-opts">
@@ -4410,6 +4524,54 @@ const MySongs = {
     const r = scoreToSong(this.score, i), d = this.draft;
     this.draft = { kind: 'tab', title: d.title || r.title, artist: d.artist || r.artist, bpm: clamp(r.bpm, 40, 220), bpb: r.bpb, pickup: r.pickup, total: r.total, ev: packEvents(r.events), track: i, file: fileName || d.file, text: '' };
     this.mode = 'file'; this.render(); $('#impSave').disabled = !this.lastOk;
+  },
+  // ---------- buscar en La Cuerda ----------
+  // En la app de Android los resultados salen aquí; en el navegador, La Cuerda no deja leer sus páginas
+  // desde otra web, así que se abre su búsqueda en otra pestaña para copiar y pegar.
+  lc: { q: '', busy: false, res: null, err: '' },
+  lcHTML() {
+    const L = this.lc, app = Net.native();
+    return `<form class="lc-search" id="lcForm" role="search">
+        <input type="search" id="lcQ" value="${esc(L.q)}" placeholder="Buscar en La Cuerda: artista o canción" aria-label="Buscar en La Cuerda" autocomplete="off" enterkeyhint="search">
+        <button type="submit" class="btn btn-soft" ${L.busy ? 'disabled' : ''}>${icon('search-line')}${L.busy ? 'Buscando…' : 'Buscar'}</button>
+      </form>
+      ${app ? '' : `<p class="lc-hint">Se abre La Cuerda en otra pestaña: entra en la canción, copia desde el primer acorde y pégala aquí. En la app de Android los resultados salen aquí mismo.</p>`}
+      <div id="lcRes">${this.lcResHTML()}</div>`;
+  },
+  lcResHTML() {
+    const L = this.lc;
+    if (L.err) return `<p class="imp-warn">${icon('error-warning-line')}${esc(L.err)}</p>`;
+    if (!L.res) return '';
+    if (!L.res.results.length) return `<p class="imp-warn">${icon('information-line')}No hay resultados para «${esc(L.q)}».</p>`;
+    // primero las que tienen acordes; dentro de cada canción, las versiones de acordes antes que las tablaturas
+    const rows = L.res.results.map((r, i) => ({ r, i, vs: r.versions.filter((v) => v.type === 'R' || v.type === 'T').sort((a, b) => (a.type === b.type ? 0 : a.type === 'R' ? -1 : 1)) })).filter((x) => x.vs.length);
+    return `<div class="lc-list">${rows.slice(0, 40).map(({ r, i, vs }) => `<div class="lc-row"><div class="lc-name"><b>${esc(r.title)}</b><span>${esc(r.artist)}</span></div>
+      <div class="lc-vers">${vs.slice(0, 5).map((v) => `<button type="button" class="lc-v" data-lc="${i}:${v.v}" title="${v.label}, versión ${v.v}">${v.type === 'R' ? 'Acordes' : 'Tab'}${vs.filter((x) => x.type === v.type).length > 1 ? ` ${vs.filter((x) => x.type === v.type).indexOf(v) + 1}` : ''}</button>`).join('')}</div></div>`).join('')}</div>
+      ${L.res.total > L.res.results.length ? `<p class="lc-hint">Hay ${L.res.total} resultados; escribe también el artista para afinar.</p>` : ''}`;
+  },
+  async lcSearch(q) {
+    q = q.trim(); if (!q) return;
+    this.lc.q = q;
+    if (!Net.native()) { window.open(lcSearchURL(q), '_blank', 'noopener'); return; }
+    Object.assign(this.lc, { busy: true, err: '', res: null }); this.renderLc();
+    try { this.lc.res = await LaCuerda.search(q); }
+    catch (err) { console.error(err); this.lc.err = 'No he podido conectar con La Cuerda. Comprueba la conexión.'; }
+    this.lc.busy = false; this.renderLc();
+  },
+  async lcOpen(i, v) {
+    const r = this.lc.res?.results[i]; if (!r) return;
+    toast('Abriendo la canción…', 2000, 'music-2-line');
+    try {
+      const s = await LaCuerda.song(r, v);
+      Object.assign(this.draft, { text: s.text, title: this.draft.title || s.title || r.title, artist: this.draft.artist || s.artist || r.artist, from: 'La Cuerda' });
+      this.lc.res = null; this.render(); $('#impSave').disabled = !this.lastOk;
+      toast('La Cuerda no dice la velocidad: ajústala o pulsa «Marcar el pulso» al ritmo de la canción.', 6000, 'pulse-line');
+    } catch (err) { console.error(err); toast('No he podido abrir esa versión. Prueba con otra.'); }
+  },
+  renderLc() {
+    const f = $('#lcForm'); if (!f) return;
+    const btn = f.querySelector('button'); btn.disabled = this.lc.busy; btn.innerHTML = `${icon('search-line')}${this.lc.busy ? 'Buscando…' : 'Buscar'}`;
+    $('#lcRes').innerHTML = this.lcResHTML();
   },
   // ---------- desde una grabación ----------
   audioHTML() {
@@ -4548,13 +4710,17 @@ const MySongs = {
       if (e.target.id === 'impText') { this.draft.text = e.target.value; this.refresh(); }
       if (e.target.id === 'impTitle') this.draft.title = e.target.value;
       if (e.target.id === 'impArtist') this.draft.artist = e.target.value;
+      if (e.target.id === 'lcQ') this.lc.q = e.target.value;
     });
     root.addEventListener('change', (e) => {
       if (e.target.id === 'impFile') this.openFile(e.target.files[0]);
       if (e.target.id === 'impTrack') this.setTrack(+e.target.value);
       if (e.target.id === 'impAudio') this.openAudio(e.target.files[0]);
     });
+    root.addEventListener('submit', (e) => { if (e.target.id === 'lcForm') { e.preventDefault(); this.lcSearch($('#lcQ').value); } });
     root.addEventListener('click', (e) => {
+      const lv = e.target.closest('[data-lc]');
+      if (lv) { const [i, v] = lv.dataset.lc.split(':').map(Number); this.lcOpen(i, v); return; }
       const m = e.target.closest('[data-imp-mode]');
       if (m) {
         if (this.aud) return; // grabando o analizando

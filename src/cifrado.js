@@ -87,11 +87,14 @@ function isRef(line) {
 }
 // tokens de una línea con su columna
 function tokens(line) { const out = []; const re = /\S+/g; let m; while ((m = re.exec(line))) out.push({ t: m[0], pos: m.index }); return out; }
+// notas al lado de los acordes: «Riff1», «(riff 2)», «(x2)», «bis»
+const NOTE_PAREN = /\((?:riff|solo|bis|x\s?\d+|\d+\s?x|repetir|rep\.?)[^)]*\)/gi;
+const NOTE_TOK = /^(riff|bis)\d*[.,:]?$/i;
 function chordLine(line) {
-  const toks = tokens(line); if (!toks.length) return null;
+  const toks = tokens(line.replace(NOTE_PAREN, (m) => ' '.repeat(m.length))); if (!toks.length) return null;
   const chords = []; let paren = 0;
   for (const { t, pos } of toks) {
-    if (SPECIAL.test(t)) continue;
+    if (SPECIAL.test(t) || NOTE_TOK.test(t)) continue;
     let s = t; if (/^\(.*\)$/.test(s)) { paren++; s = s.slice(1, -1); }
     const c = parseChordName(s);
     if (!c) return null;
@@ -252,6 +255,9 @@ function parseCifrado(text) {
     legendZone = 0;
     items.push({ type: 'line', chords: [], lyric: line });
   }
+  // lo que va antes del primer acorde, tablatura o parte («Esta es la primera canción que transcribo…») es un comentario
+  const first = items.findIndex((it) => it.type === 'tab' || it.type === 'section' || it.type === 'ref' || (it.type === 'line' && it.chords.length));
+  if (first > 0 && items.slice(0, first).some((it) => it.type === 'line')) { items.splice(0, first); warn.add('intro'); }
   return toSections(items, warn);
 }
 

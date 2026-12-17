@@ -224,6 +224,59 @@ console.log(`Cifrado: ${pc.parts.length} partes · ${bc.chordList.join(' ')} · 
   console.log('Archivos de tablatura: repeticiones y casillas');
 }
 
+// ---------- Buscador de La Cuerda: páginas inventadas con la misma estructura que la web ----------
+{
+  const L = require('../src/lacuerda.js');
+  const search = `<div class=s_res>Buscando <b>"rio"</b>. 3 resultados.</div><table id=s_main onclick='chOpen(event)'><col width=25%><col width=75%>
+<tr><td>
+<a href="/los_inventados/">Los Inventados</A></TD><td><ul class=b_main id=b_main0>
+<li id='r000' lcd='RTR-132'><a href="javascript:">El R&iacute;o Azul</a></li>
+<li id='r001' lcd='T-1'><a href="javascript:">Rio Lento</a></li>
+</ul></td></tr>
+<tr><td>
+<a href="/ana_ejemplo/">Ana &amp; Ejemplo</A></TD><td><ul class=b_main id=b_main1>
+<li id='r002' lcd='R-1'><a href="javascript:">Junto al r&iacute;o</a></li>
+</ul></td></tr></table>
+<script>
+var hds=['los_inventados','los_inventados','ana_ejemplo'];
+var fns=['el_rio_azul','rio_lento','junto_al_rio'];
+</script><li class='last'><span>3</span> resultados</li>`;
+  const r = L.lcParseSearch(search);
+  check(r.total === 3 && r.results.length === 3, `resultados de La Cuerda (${r.results.length})`);
+  const a = r.results[0];
+  check(a.artist === 'Los Inventados' && a.title === 'El Río Azul' && a.versions.map((v) => v.v + v.type).join() === '1R,3R,2T', 'artista, título y versiones con su tipo');
+  check(r.results[2].artist === 'Ana & Ejemplo' && r.results[1].versions[0].label === 'Tablatura', 'nombres con símbolos y tipo de versión');
+  check(L.lcSongURL(a.artistSlug, a.songSlug, 1) === 'https://acordes.lacuerda.net/los_inventados/el_rio_azul.shtml' && L.lcSongURL(a.artistSlug, a.songSlug, 3).endsWith('/el_rio_azul-3.shtml'), 'dirección de cada versión');
+  check(L.lcSearchURL(' río azul ') === 'https://acordes.lacuerda.net/busca.php?canc=0&exp=r%C3%ADo%20azul', 'dirección de la búsqueda');
+  const song = `<title>EL RIO AZUL, Los Inventados: Acordes</title><div id=tH1><h1><a class=r href='el_rio_azul'>El Río Azul</a> <span></span></h1><h2><a href=./>Los Inventados</a></h2></div>
+<div id=t_body><PRE>Una versi&oacute;n sencilla.
+
+<div></div>Intro: <A>Am</A> <A>G</A>
+<div></div><A>Am</A>          <A>G</A>
+Bajando por el agua clara
+<div></div><A>F</A>           <A>E7</A>
+la barca vuelve a la orilla
+<em>e|---0---1---|</em>
+</PRE></div>`;
+  const sg = L.lcParseSong(song);
+  check(sg && sg.title === 'El Río Azul' && sg.artist === 'Los Inventados' && sg.type === 'Acordes', 'título, artista y tipo de la canción');
+  check(sg.text.includes('Am          G\nBajando por el agua clara') && !/<|&oacute;/.test(sg.text) && sg.text.startsWith('Una versión'), 'cifrado limpio: acordes sobre la letra, sin etiquetas');
+  const pc2 = C.parseCifrado(sg.text);
+  check(C.buildCifrado(pc2, { barsPerLine: 2, getChord: (id) => CHORDS[id] }).chordList.join(' ') === 'Am G F E7', 'el cifrado de La Cuerda se convierte en canción');
+  check(L.lcSpacing('A\n\nletra uno\n\nB\n\nletra dos\n\nC\n\nletra tres\n\n') === 'A\nletra uno\nB\nletra dos\nC\nletra tres\n' && L.lcSpacing('A\nletra\n\nB\nletra') === 'A\nletra\n\nB\nletra', 'cifrados a doble espacio');
+  check(L.lcParseSong('<html>sin cifrado</html>') === null, 'página sin cifrado');
+  // a veces la lista de carpetas va al revés que las filas y la página lo dice en lOpen (NMAX-n)
+  const rev = `<script>function lOpen(n,v) { fn=''+hds[n]+'/'+fns[NMAX-n]; if (v==0) aOpen('/'+fn); else sOpen(fn,v); }</script><tr><td><a href="/x/">X</a></td><td><ul>
+<li id='r000' lcd='R-1'><a href="javascript:">Rosas Rojas</a></li><li id='r001' lcd='R-1'><a href="javascript:">Mi vida sin t&iacute;</a></li><li id='r002' lcd='R-1'><a href="javascript:">V.O.S.</a></li></ul></td></tr>
+<script>var hds=['x','x','x'];\nvar fns=['vos','mi_vida_sin_ti','rosas_rojas'];\nvar NMAX=2;</script>`;
+  check(L.lcParseSearch(rev).results.map((x) => x.songSlug).join() === 'rosas_rojas,mi_vida_sin_ti,vos', 'filas y carpetas en orden inverso (NMAX-n)');
+  check(L.lcSlug('Compañía del Río') === 'companiia_del_rio', 'nombre de carpeta');
+  const withNotes = C.parseCifrado('Mi primera transcripción, espero que os guste.\nCualquier duda, escribidme.\n\nAm        G  (riff 1)\nUna línea de la letra\nF    E7   Riff2\notra línea más');
+  const wl = withNotes.parts.flatMap((p) => p.lines);
+  check(withNotes.warnings.includes('intro') && wl.length === 2 && wl.every((l) => l.chords.length && l.lyric) && wl[1].chords.map((c) => c.id).join() === 'F,E7', `comentario del principio fuera y «Riff» junto a los acordes (${wl.length} líneas)`);
+  console.log('La Cuerda: búsqueda, versiones y cifrado');
+}
+
 // ---------- Desde una grabación: tempo, compás y acordes de una canción sintetizada ----------
 (async () => {
   const T = require('../src/transcribe.js'), C2 = require('../src/cifrado.js');

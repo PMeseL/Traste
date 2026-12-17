@@ -4,6 +4,7 @@
    ============================================================ */
 const IMPORT_NOTES = {
   legend: 'He quitado los dibujos de acordes del principio, porque Traste usa los suyos.',
+  intro: 'He quitado el texto que iba antes del primer acorde (comentarios de quien lo escribió).',
   tab: 'La tablatura se toca nota a nota. El texto no dice el ritmo, así que lo saco del espacio entre las notas. Ajusta la velocidad si hace falta.',
   tabjoin: 'Las seis cuerdas de la tablatura venían pegadas en una sola línea y las he separado.',
   slur: 'Los martillos, tirones y deslizamientos se tocan como notas ligadas, sin volver a pulsar.',
@@ -103,7 +104,7 @@ const MySongs = {
           : file ? `<div class="imp-drop">${icon('file-music-line')}<b>Elige un archivo de Guitar Pro o MusicXML</b>
             <p>Sirven los que acaban en .gp, .gp3, .gp4, .gp5, .gpx, .musicxml o .xml. Traen cada nota con su duración y la velocidad de la canción, así que no hay que ajustar nada.</p>
             <button type="button" class="btn btn-primary" data-imp="file">${icon('upload-2-line')}Elegir archivo</button></div>`
-          : `<textarea id="impText" spellcheck="false" placeholder="Pega aquí la canción con sus acordes.&#10;&#10;     Am            G&#10;Primera línea de la letra&#10;     F             E&#10;Segunda línea de la letra">${esc(d.text)}</textarea>`}
+          : `${this.editing ? '' : this.lcHTML()}<textarea id="impText" spellcheck="false" placeholder="Pega aquí la canción con sus acordes.&#10;&#10;     Am            G&#10;Primera línea de la letra&#10;     F             E&#10;Segunda línea de la letra">${esc(d.text)}</textarea>`}
           <input type="file" id="impFile" accept=".gp,.gp3,.gp4,.gp5,.gpx,.xml,.musicxml,.mxl" hidden>
           <input type="file" id="impAudio" accept="audio/*,video/*,.mp3,.m4a,.aac,.wav,.ogg,.opus,.flac,.mp4,.webm,.mkv" hidden>
           ${audio || (file && !tab) ? '' : `<div class="imp-opts">
@@ -194,6 +195,54 @@ const MySongs = {
     const r = scoreToSong(this.score, i), d = this.draft;
     this.draft = { kind: 'tab', title: d.title || r.title, artist: d.artist || r.artist, bpm: clamp(r.bpm, 40, 220), bpb: r.bpb, pickup: r.pickup, total: r.total, ev: packEvents(r.events), track: i, file: fileName || d.file, text: '' };
     this.mode = 'file'; this.render(); $('#impSave').disabled = !this.lastOk;
+  },
+  // ---------- buscar en La Cuerda ----------
+  // En la app de Android los resultados salen aquí; en el navegador, La Cuerda no deja leer sus páginas
+  // desde otra web, así que se abre su búsqueda en otra pestaña para copiar y pegar.
+  lc: { q: '', busy: false, res: null, err: '' },
+  lcHTML() {
+    const L = this.lc, app = Net.native();
+    return `<form class="lc-search" id="lcForm" role="search">
+        <input type="search" id="lcQ" value="${esc(L.q)}" placeholder="Buscar en La Cuerda: artista o canción" aria-label="Buscar en La Cuerda" autocomplete="off" enterkeyhint="search">
+        <button type="submit" class="btn btn-soft" ${L.busy ? 'disabled' : ''}>${icon('search-line')}${L.busy ? 'Buscando…' : 'Buscar'}</button>
+      </form>
+      ${app ? '' : `<p class="lc-hint">Se abre La Cuerda en otra pestaña: entra en la canción, copia desde el primer acorde y pégala aquí. En la app de Android los resultados salen aquí mismo.</p>`}
+      <div id="lcRes">${this.lcResHTML()}</div>`;
+  },
+  lcResHTML() {
+    const L = this.lc;
+    if (L.err) return `<p class="imp-warn">${icon('error-warning-line')}${esc(L.err)}</p>`;
+    if (!L.res) return '';
+    if (!L.res.results.length) return `<p class="imp-warn">${icon('information-line')}No hay resultados para «${esc(L.q)}».</p>`;
+    // primero las que tienen acordes; dentro de cada canción, las versiones de acordes antes que las tablaturas
+    const rows = L.res.results.map((r, i) => ({ r, i, vs: r.versions.filter((v) => v.type === 'R' || v.type === 'T').sort((a, b) => (a.type === b.type ? 0 : a.type === 'R' ? -1 : 1)) })).filter((x) => x.vs.length);
+    return `<div class="lc-list">${rows.slice(0, 40).map(({ r, i, vs }) => `<div class="lc-row"><div class="lc-name"><b>${esc(r.title)}</b><span>${esc(r.artist)}</span></div>
+      <div class="lc-vers">${vs.slice(0, 5).map((v) => `<button type="button" class="lc-v" data-lc="${i}:${v.v}" title="${v.label}, versión ${v.v}">${v.type === 'R' ? 'Acordes' : 'Tab'}${vs.filter((x) => x.type === v.type).length > 1 ? ` ${vs.filter((x) => x.type === v.type).indexOf(v) + 1}` : ''}</button>`).join('')}</div></div>`).join('')}</div>
+      ${L.res.total > L.res.results.length ? `<p class="lc-hint">Hay ${L.res.total} resultados; escribe también el artista para afinar.</p>` : ''}`;
+  },
+  async lcSearch(q) {
+    q = q.trim(); if (!q) return;
+    this.lc.q = q;
+    if (!Net.native()) { window.open(lcSearchURL(q), '_blank', 'noopener'); return; }
+    Object.assign(this.lc, { busy: true, err: '', res: null }); this.renderLc();
+    try { this.lc.res = await LaCuerda.search(q); }
+    catch (err) { console.error(err); this.lc.err = 'No he podido conectar con La Cuerda. Comprueba la conexión.'; }
+    this.lc.busy = false; this.renderLc();
+  },
+  async lcOpen(i, v) {
+    const r = this.lc.res?.results[i]; if (!r) return;
+    toast('Abriendo la canción…', 2000, 'music-2-line');
+    try {
+      const s = await LaCuerda.song(r, v);
+      Object.assign(this.draft, { text: s.text, title: this.draft.title || s.title || r.title, artist: this.draft.artist || s.artist || r.artist, from: 'La Cuerda' });
+      this.lc.res = null; this.render(); $('#impSave').disabled = !this.lastOk;
+      toast('La Cuerda no dice la velocidad: ajústala o pulsa «Marcar el pulso» al ritmo de la canción.', 6000, 'pulse-line');
+    } catch (err) { console.error(err); toast('No he podido abrir esa versión. Prueba con otra.'); }
+  },
+  renderLc() {
+    const f = $('#lcForm'); if (!f) return;
+    const btn = f.querySelector('button'); btn.disabled = this.lc.busy; btn.innerHTML = `${icon('search-line')}${this.lc.busy ? 'Buscando…' : 'Buscar'}`;
+    $('#lcRes').innerHTML = this.lcResHTML();
   },
   // ---------- desde una grabación ----------
   audioHTML() {
@@ -332,13 +381,17 @@ const MySongs = {
       if (e.target.id === 'impText') { this.draft.text = e.target.value; this.refresh(); }
       if (e.target.id === 'impTitle') this.draft.title = e.target.value;
       if (e.target.id === 'impArtist') this.draft.artist = e.target.value;
+      if (e.target.id === 'lcQ') this.lc.q = e.target.value;
     });
     root.addEventListener('change', (e) => {
       if (e.target.id === 'impFile') this.openFile(e.target.files[0]);
       if (e.target.id === 'impTrack') this.setTrack(+e.target.value);
       if (e.target.id === 'impAudio') this.openAudio(e.target.files[0]);
     });
+    root.addEventListener('submit', (e) => { if (e.target.id === 'lcForm') { e.preventDefault(); this.lcSearch($('#lcQ').value); } });
     root.addEventListener('click', (e) => {
+      const lv = e.target.closest('[data-lc]');
+      if (lv) { const [i, v] = lv.dataset.lc.split(':').map(Number); this.lcOpen(i, v); return; }
       const m = e.target.closest('[data-imp-mode]');
       if (m) {
         if (this.aud) return; // grabando o analizando

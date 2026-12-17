@@ -30,6 +30,7 @@ ${src('data.js')}
 ${src('cifrado.js')}
 ${src('tabfile.js')}
 ${src('fromaudio.js')}
+${src('lacuerda.js')}
 ${src('app.js')}
 ${src('mysongs.js')}
 ${src('classes.js')}
