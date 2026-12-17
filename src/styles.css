@@ -279,7 +279,8 @@ select { height: 36px; padding: 0 10px; max-width: 220px; }
 .scr-title h1 { font-size: 22px; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .scr-title p { color: var(--muted); font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .scr-title .chord-h { font-size: 30px; letter-spacing: -0.04em; }
-.scr-body { flex: 1; min-height: 0; }
+/* margen interior para que el contorno de foco y las sombras de lo que va pegado al borde no se corten al desplazar */
+.scr-body { flex: 1; min-height: 0; padding: 4px 5px; margin: -4px -5px; }
 .chev { color: var(--faint); width: 20px; height: 20px; }
 
 /* inicio */
@@ -548,7 +549,10 @@ select { height: 36px; padding: 0 10px; max-width: 220px; }
 .search { position: relative; flex: 1 1 240px; max-width: 420px; }
 .search .ri { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--faint); }
 .search input { width: 100%; height: 42px; padding: 0 16px 0 42px; border-radius: 999px; font-size: 15px; }
-.filters { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; flex: 1 1 auto; min-width: 0; }
+.filters { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; flex: 1 1 auto; min-width: 0; padding: 4px; margin: -4px; }
+/* si no caben todas, la última se desvanece en vez de quedar cortada en seco */
+.filters.more { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); }
+.filters.more.end { -webkit-mask-image: none; mask-image: none; }
 .filters::-webkit-scrollbar { display: none; }
 .song-list { flex: 1; display: grid; gap: 2px 20px; align-content: start; }
 @media (min-width: 900px) { .song-list { grid-template-columns: 1fr 1fr; } }
@@ -839,7 +843,7 @@ select { height: 36px; padding: 0 10px; max-width: 220px; }
 .lc-search input:focus { outline: 2px solid var(--accent); outline-offset: 0; }
 .lc-search .btn { flex: none; }
 .lc-hint { font-size: 13px; color: var(--faint); }
-.lc-list { display: flex; flex-direction: column; gap: 6px; max-height: 46vh; overflow: auto; }
+.lc-list { display: flex; flex-direction: column; gap: 6px; }
 .lc-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 16px; background: var(--surface); }
 .lc-name { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .lc-name b { font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

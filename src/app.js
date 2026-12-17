@@ -718,6 +718,9 @@ const Songs = {
       const b = e.target.closest('[data-cat]'); if (b) { this.cat = b.dataset.cat; this.render(); }
       if (e.target.closest('[data-known]')) { this.known = !this.known; this.render(); }
     });
+    // la tira de categorías se desvanece por la derecha mientras quede alguna por ver
+    const f = $('#songFilters'), fade = () => { f.classList.toggle('more', f.scrollWidth > f.clientWidth + 2); f.classList.toggle('end', f.scrollLeft + f.clientWidth >= f.scrollWidth - 2); };
+    f.addEventListener('scroll', fade, { passive: true }); addEventListener('resize', fade); this.fade = fade;
     $('#songGrid').addEventListener('click', (e) => { const r = e.target.closest('[data-song]'); if (r) Player.open(SONGS.find((s) => s.id === r.dataset.song)); });
     $('#songGrid').addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset.song) { e.preventDefault(); e.target.click(); } });
     this.render();
@@ -728,6 +731,7 @@ const Songs = {
     if (!cats.some((c) => c.id === this.cat)) this.cat = 'all';
     $('#songFilters').innerHTML = cats.map((c) => `<button type="button" class="chip" data-cat="${c.id}" aria-pressed="${this.cat === c.id}">${c.name}</button>`).join('') +
       `<button type="button" class="chip" data-known aria-pressed="${this.known}" ${nKnown ? '' : 'disabled title="Aprende algún acorde primero"'}>${icon('hand')}Con acordes que ya sé</button>`;
+    requestAnimationFrame(() => this.fade?.());
     this.renderList();
   },
   renderList() {
