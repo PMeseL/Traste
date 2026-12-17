@@ -1,0 +1,8 @@
+{
+  "appId": "com.traste.app",
+  "appName": "Traste",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false
+  }
+}

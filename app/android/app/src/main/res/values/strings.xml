@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Traste</string>
+    <string name="title_activity_main">Traste</string>
+    <string name="package_name">com.traste.app</string>
+    <string name="custom_url_scheme">com.traste.app</string>
+</resources>

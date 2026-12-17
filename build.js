@@ -60,4 +60,7 @@ fs.writeFileSync(path.join(__dirname, 'index.html'), page(
   '\n<link rel="manifest" href="manifest.webmanifest">\n<link rel="apple-touch-icon" href="icon-192.png">\n<meta name="mobile-web-app-capable" content="yes">',
   `\n<script>if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});</script>`,
 ));
+// app de Android (Capacitor): la misma página, sin manifiesto ni service worker; Capacitor la sirve desde el teléfono
+fs.mkdirSync(path.join(__dirname, 'app', 'www'), { recursive: true });
+fs.writeFileSync(path.join(__dirname, 'app', 'www', 'index.html'), page());
 console.log('dist/traste.html', fs.statSync(path.join(__dirname, 'dist', 'traste.html')).size, 'bytes');
