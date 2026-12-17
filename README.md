@@ -6,6 +6,7 @@ App web para aprender guitarra: **afinador**, **aprender** (acordes y punteo), *
 
 - **En el navegador o el móvil:** https://mesegstudio.github.io/Traste/ (GitHub Pages, sirve `index.html`).
 - **Sin conexión:** abre `dist/traste.html` en Chrome, Edge o Firefox.
+- **App de Android:** cada cambio genera el APK de prueba en GitHub Actions (flujo «App de Android», artefacto `traste-apk`). Hay que permitir instalar apps de origen desconocido.
 
 En ambos casos, permite el micrófono cuando el navegador lo pida. La primera vez con cada micrófono, Traste lo ajusta (unos 8 segundos: mide el ruido de la sala y hace sonar tres notas por el altavoz) y guarda el resultado en el navegador. Se puede repetir desde el afinador o desde Ajustes.
 
@@ -18,7 +19,7 @@ En ambos casos, permite el micrófono cuando el navegador lo pida. La primera ve
   - **Clases**: 20 clases de dos o tres minutos con ejemplos que se pueden escuchar y una pregunta al final. Qué es un acorde, mayor y menor, séptimas, familias de acordes, cambiar sin parar, cejilla, rasgueo, púa, tocar con los dedos, notas del mástil, escala mayor, pentatónica, ligados, tocar limpio y cómo practicar.
   - **Oído**: mayor o menor, qué acorde suena, qué cuerda es y cuál es más aguda. Sin micrófono.
 - **Canciones**: 26 canciones de dominio público con buscador y categorías. Fácil (melodía), Arpegio (los acordes nota a nota) y Difícil (acordes con rasgueo), a cuatro velocidades. Avisos Perfecto, Bien, Pronto, Tarde y Fallo, puntos con multiplicador de racha y estrellas por precisión. Se puede **repetir un tramo** de 1, 2, 4 u 8 compases: cada vuelta da su porcentaje y, si pasa del 90 %, la velocidad sube sola. Al terminar propone repetir los dos compases donde más se falla.
-- **Añadir canción**: pegas el cifrado tal cual lo copias de La Cuerda, Ultimate Guitar o Cifra Club, abres un archivo de **Guitar Pro o MusicXML**, que trae el tempo y la duración exacta de cada nota, o **sacas los acordes de una grabación** (ver abajo). Se guarda solo en el navegador, para uso personal.
+- **Añadir canción**: pegas el cifrado tal cual lo copias de La Cuerda, Ultimate Guitar o Cifra Club, abres un archivo de **Guitar Pro o MusicXML**, que trae el tempo y la duración exacta de cada nota, o **sacas los acordes de una grabación** (ver abajo). También se puede **buscar en La Cuerda** por artista o canción: en la app de Android los resultados salen en Traste y se elige la versión (acordes o tablatura); en el navegador se abre la búsqueda de La Cuerda en otra pestaña para copiar y pegar, porque La Cuerda no deja que otras webs lean sus páginas. Los cifrados no traen la velocidad: se ajusta a mano o con «Marcar el pulso». Se guarda solo en el navegador, para uso personal.
 - **Desde una grabación**: abres un archivo de audio o vídeo, escuchas otra pestaña del navegador (Chrome y Edge de escritorio, por ejemplo con un vídeo de YouTube) o grabas con el micrófono. Traste saca el tempo, el compás y los acordes de cada compás, y con ellos los niveles Fácil, Arpegio y Difícil. Si la canción tiene acordes con cejilla, propone un **tono sin cejilla** y dice en qué traste poner la cejilla (capo) para sonar como la grabación. Es un borrador: se puede contar el pulso a la mitad o al doble y cambiar la velocidad.
 - **Ajustes**: micrófono y su calibración, **probar la escucha** (qué nota ha oído, si ha sonado limpia y cuánto ha aguantado), notación Do Re Mi / C D E, diagramas verticales u horizontales, diestro o zurdo, tema y borrar el progreso.
 - La portada publicada se puede instalar en el móvil y funciona sin conexión. La pantalla no se apaga mientras el micrófono escucha.
@@ -75,6 +76,8 @@ src/cifrado.js  lector de cifrados pegados (funciones puras, con pruebas)
 src/tabfile.js  archivos de Guitar Pro y MusicXML (alphaTab, MPL-2.0, se descarga al abrir uno)
 src/transcribe.js  tempo, pulsos, tonalidad y acordes de una grabación (funciones puras, con pruebas)
 src/fromaudio.js   audio de un archivo, de otra pestaña o del micrófono para analizarlo
+src/lacuerda.js    buscador de La Cuerda: lee sus páginas de resultados y de canción (funciones puras, con pruebas)
+app/               app de Android con Capacitor: www/ sale de build.js; `cd app && npm run apk` (Node 24, Java 21 y SDK de Android)
 src/mysongs.js  pantalla «Añadir canción» y canciones guardadas en el navegador
 src/app.js      interfaz: afinador, micrófono, diagramas, canciones, ajustes
 src/classes.js  clases de teoría y técnica, y juegos de oído
